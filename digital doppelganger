@@ -1,0 +1,87 @@
+import React, { useState } from 'react';
+import { View, TextInput, Button, FlatList, Text } from 'react-native';
+import api from '../services/api';
+
+export default function ChatScreen() {
+  const [messages, setMessages] = useState([]);
+  const [input, setInput] = useState('');
+
+  const sendMessage = async () => {
+    const userMessage = { sender: 'user', text: input };
+    setMessages([...messages, userMessage]);
+    setInput('');
+
+    const response = await api.post('/chat', { message: input });
+    const aiMessage = { sender: 'clone', text: response.data.reply };
+    setMessages([...messages, userMessage, aiMessage]);
+  };
+
+  return (
+    <View style={{ flex: 1, padding: 20 }}>
+      <FlatList
+        data={messages}
+        keyExtractor={(item, index) => index.toString()}
+        renderItem={({ item }) => (
+          <Text style={{ 
+            alignSelf: item.sender === 'user' ? 'flex-end' : 'flex-start',
+            backgroundColor: item.sender === 'user' ? '#007AFF' : '#eee',
+            color: item.sender === 'user' ? '#fff' : '#000',
+            padding: 10,
+            borderRadius: 10,
+            marginVertical: 5
+          }}>
+            {item.text}
+          </Text>
+        )}
+      />
+      <TextInput
+        style={{ borderWidth: 1, borderRadius: 8, padding: 10 }}
+        value={input}
+        onChangeText={setInput}
+        placeholder="Ask your Doppelgänger..."
+      />
+      <Button title="Send" onPress={sendMessage} />
+    </View>
+  );
+}
+import express from 'express';
+import bodyParser from 'body-parser';
+import dotenv from 'dotenv';
+import chatRoutes from './routes/chat.js';
+
+dotenv.config();
+const app = express();
+app.use(bodyParser.json());
+
+app.use('/chat', chatRoutes);
+
+app.listen(5000, () => console.log('Server running on port 5000'));
+import express from 'express';
+import { handleChat } from '../controllers/chatController.js';
+
+const router = express.Router();
+router.post('/', handleChat);
+
+export default router;
+import openai from '../utils/openaiClient.js';
+
+export const handleChat = async (req, res) => {
+  try {
+    const { message } = req.body;
+    const response = await openai.chat.completions.create({
+      model: "gpt-4o-mini",
+      messages: [
+        { role: "system", content: "You are a digital doppelgänger. Mimic the user's style." },
+        { role: "user", content: message }
+      ],
+    });
+
+    res.json({ reply: response.choices[0].message.content });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Chat failed' });
+  }
+};
+import OpenAI from "openai";
+const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+export default openai;
